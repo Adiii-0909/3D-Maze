@@ -14,9 +14,9 @@
       "sizes": "512x512",
       "type": "image/png"
     }],
-  "start_url": "/3d-maze/",
+  "start_url": "/",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#000",
-  "theme_color": "#ddd"
+  "background_color": "#0a0a15",
+  "theme_color": "#0a0a15"
 }

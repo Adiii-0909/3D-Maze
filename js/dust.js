@@ -2,14 +2,7 @@ import * as THREE from 'three';
 import sampleUniformSphere from './sampleUniformSphere.js';
 
 /**
- * @author Chris Raff / http://www.ChrisRaff.com/
  * Drop-in Three.js Dust Effect
- * Usage (ESM):
- * import DustEffect from './dust.js';
- * const dust = new DustEffect({ count:1000 });
- * dust.addTo(scene);
- * dust.followObject(camera); // optional: make dust follow camera
- * In your render loop: dust.update(deltaSeconds);
  */
 
 export default class DustEffect {
@@ -122,7 +115,7 @@ export default class DustEffect {
 
     // the object to spawn dust around, likely a camera
     followObject(object) {
-        this.followed = object
+        this.followed = object;
     }
 
     // Update must be called each frame with deltaSeconds
@@ -132,15 +125,26 @@ export default class DustEffect {
 
         const t = this._shader.uniforms.u_time.value;
 
+        let needsUpdate = false;
         for (let i = 0; i < this.count; i++) {
             const age = t - this._spawnTime[i];
             if (age > this._lifeTime[i]) {
-                this.respawnParticle(i);
+                this._respawnParticleInternal(i);
+                needsUpdate = true;
             }
+        }
+
+        // PERF FIX: batch needsUpdate — set once after all respawns instead of per-particle
+        if (needsUpdate) {
+            this._geometry.attributes.position.needsUpdate = true;
+            this._geometry.attributes.spawnTime.needsUpdate = true;
+            this._geometry.attributes.lifeTime.needsUpdate = true;
+            this._geometry.attributes.direction.needsUpdate = true;
         }
     }
 
-    respawnParticle(i) {
+    /** Internal respawn without setting needsUpdate (for batching) */
+    _respawnParticleInternal(i) {
         const r = this._shader.uniforms.u_spawnRadius.value;
 
         const spawnPos = sampleUniformSphere();
@@ -154,7 +158,11 @@ export default class DustEffect {
 
         this._spawnTime[i] = this._shader.uniforms.u_time.value;
         this._lifeTime[i] = 2.0 + Math.random() * 3.0;
+    }
 
+    /** Public respawn (single particle) — sets needsUpdate immediately */
+    respawnParticle(i) {
+        this._respawnParticleInternal(i);
         this._geometry.attributes.position.needsUpdate = true;
         this._geometry.attributes.spawnTime.needsUpdate = true;
         this._geometry.attributes.lifeTime.needsUpdate = true;
@@ -163,9 +171,14 @@ export default class DustEffect {
 
     respawnAllParticles() {
         for (let i = 0; i < this.count; i++) {
-            this.respawnParticle(i);
+            this._respawnParticleInternal(i);
             this._spawnTime[i] -= Math.random() * this._lifeTime[i];
         }
+        // Batch update after all respawns
+        this._geometry.attributes.position.needsUpdate = true;
+        this._geometry.attributes.spawnTime.needsUpdate = true;
+        this._geometry.attributes.lifeTime.needsUpdate = true;
+        this._geometry.attributes.direction.needsUpdate = true;
     }
 
     // Dispose geometry, textures, material

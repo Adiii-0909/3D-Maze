@@ -1,5 +1,4 @@
-// https://github.com/spite/THREE.MeshLine/blob/master/src/THREE.MeshLine.js @ 358d2f8
-// modified to work with vertex colors (2 per point)
+// THREE.MeshLine — modified to work with vertex colors (2 per point)
 
 import * as THREE from 'three';
 

@@ -1,8 +1,8 @@
 'use strict';
 
 // The cache name should be updated any time the cached files change
-const CACHE_NAME = 'static-cache-v18';
-const THIRD_PARTY_CACHE = 'third-party-cache-v6';
+const CACHE_NAME = 'static-cache-v19';
+const THIRD_PARTY_CACHE = 'third-party-cache-v7';
 
 const FILES_TO_CACHE = [
     '/',
@@ -13,6 +13,12 @@ const FILES_TO_CACHE = [
     '/js/storage.js',
     '/js/detectmobilebrowser.js',
     '/js/THREE.MeshLine.js',
+    '/js/compassManager.js',
+    '/js/audio.js',
+    '/js/minimap.js',
+    '/js/dust.js',
+    '/js/trail.js',
+    '/js/sampleUniformSphere.js',
     '/models/wall.glb',
     '/models/arrow.glb',
     '/textures/dot.png',

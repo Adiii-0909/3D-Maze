@@ -1,5 +1,7 @@
 /**
- * @author Chris Raff / http://www.ChrisRaff.com/
+ * 3D Maze Game Engine
+ * Features: loading screen, live timer, leaderboard, themes,
+ * difficulty presets, settings persistence, minimap, audio, accessibility.
  */
 import * as THREE from 'three';
 import { MeshLine, MeshLineMaterial } from './THREE.MeshLine.js';
@@ -10,87 +12,169 @@ import { storageGetItem, storageSetItem } from './storage.js';
 import DustEffect from './dust.js';
 import TrailEffect from './trail.js';
 import sampleUniformSphere from './sampleUniformSphere.js';
-import CompassManager from './compassManagager.js';
+import CompassManager from './compassManager.js';
+import AudioManager from './audio.js';
+import Minimap from './minimap.js';
 
-// webpage objects
+// ── Theme System ───────────────────────────────────────────────────
 
-var renderer;
-// var compassRenderer;
+const THEMES = {
+    default: {
+        name: 'Default',
+        background: 0x000000,
+        ambientColor: 0x808080,
+        pointLightColor: 0xffffff,
+        wallMaterial: { vertexColors: true },
+        darkMaterial: { color: 'hsl(0, 0%, 10%)' },
+        fogColor: null,
+    },
+    neon: {
+        name: 'Neon',
+        background: 0x050510,
+        ambientColor: 0x222244,
+        pointLightColor: 0xaa88ff,
+        wallMaterial: { vertexColors: true, emissiveIntensity: 0.1 },
+        darkMaterial: { color: 'hsl(260, 50%, 5%)' },
+        fogColor: 0x050510,
+    },
+    ocean: {
+        name: 'Ocean',
+        background: 0x001122,
+        ambientColor: 0x224466,
+        pointLightColor: 0x88ccff,
+        wallMaterial: { vertexColors: true },
+        darkMaterial: { color: 'hsl(200, 40%, 8%)' },
+        fogColor: 0x001122,
+    },
+    sunset: {
+        name: 'Sunset',
+        background: 0x1a0a00,
+        ambientColor: 0x664422,
+        pointLightColor: 0xffaa44,
+        wallMaterial: { vertexColors: true },
+        darkMaterial: { color: 'hsl(20, 50%, 6%)' },
+        fogColor: 0x1a0a00,
+    },
+    monochrome: {
+        name: 'Monochrome',
+        background: 0x0a0a0a,
+        ambientColor: 0x555555,
+        pointLightColor: 0xcccccc,
+        wallMaterial: { vertexColors: true },
+        darkMaterial: { color: 'hsl(0, 0%, 5%)' },
+        fogColor: 0x0a0a0a,
+    }
+};
 
-// var compassScene;
-// var compassCamera;
-var compassManager;
+// ── Leaderboard ────────────────────────────────────────────────────
+
+function getLeaderboard(size) {
+    const key = `leaderboard_${size}`;
+    const data = storageGetItem(key, '[]');
+    try { return JSON.parse(data); } catch { return []; }
+}
+
+function saveToLeaderboard(size, timeSeconds) {
+    const key = `leaderboard_${size}`;
+    const board = getLeaderboard(size);
+    board.push(timeSeconds);
+    board.sort((a, b) => a - b);
+    const top3 = board.slice(0, 3);
+    storageSetItem(key, JSON.stringify(top3));
+    return top3;
+}
+
+function formatTime(seconds) {
+    if (seconds >= 60) {
+        const minutes = Math.floor(seconds / 60);
+        let secondString = (seconds % 60).toFixed(2);
+        if (parseFloat(secondString) < 10) {
+            secondString = `0${secondString}`;
+        }
+        return `${minutes}:${secondString}`;
+    }
+    return seconds.toFixed(2);
+}
+
+// ── State ──────────────────────────────────────────────────────────
+
+let renderer;
+let compassManager;
+let audioManager;
+let minimap;
 
 // tutorial variables
-var showTutorial = true;
-var inTutorial = false;
+let showTutorial = true;
+let inTutorial = false;
 
 // ui variables
-var focusedMenu = null;
+let focusedMenu = null;
 
 // basic objects
-var fpsClock;
-var timerStartMillis;
-var timerRunning;
+let fpsClock;
+let timerStartMillis;
+let timerRunning;
 
-var scene;
-var camera;
+let scene;
+let camera;
 
-var tmpColor;
+let tmpColor;
 
 const PI_2 = Math.PI / 2;
 
 // models
-var blockGeometry;
-var wallGeometry;
-
-var arrowMesh;
+let blockGeometry;
+let wallGeometry;
 
 // materials
-var dotSprite;
+let dotSprite;
+let wallMaterial;
+let darkMaterial;
 
-var wallMaterial;
-var darkMaterial;
+// lights (stored for theme switching)
+let localLight;
+let ambLight;
 
 // controls
-var controls;
+let controls;
 
 // goal particles
-var dotsPerGroup = 20;
-var dotGroup;
-var dotRotationAxes;
-var dotPositionArrays;
-var dotColorArrays;
-var dotGeometries;
-var dotTmpQuaternion;
-var dotRotationAnim;
+const dotsPerGroup = 20;
+let dotGroup;
+let dotRotationAxes;
+let dotPositionArrays;
+let dotColorArrays;
+let dotGeometries;
+let dotTmpQuaternion;
+let dotRotationAnim;
 
-var lastTrailCameraPosition;
-
-var tmpVector;
+let tmpVector;
 
 // maze variables
-var mazeSize;
-var mazeData;
-var mazeGroup;
+let mazeSize;
+let mazeData;
+let mazeGroup;
 // checkpoints
-var startedMaze;
-var finishedMaze;
+let startedMaze;
+let finishedMaze;
 // save the positions of the entrance and exit of the maze
-var startPos;
-var segments;
-var endPos;
+let startPos;
+let segments;
+let endPos;
 // collisions
-var mazePosNear;
-var mazePosFar;
+let mazePosNear;
+let mazePosFar;
 // history
-var historyPositions;
-var	historyLineMaterial;
-var historyLine;
-var historyMesh;
+let historyPositions;
+let historyLineMaterial;
+let historyLine;
+let historyMesh;
 
-var dust;
-var trail;
+let dust;
+let trail;
+
+// current theme
+let currentTheme = 'default';
 
 function dotGroupRandomize() {
 
@@ -106,7 +190,7 @@ function dotGroupRandomize() {
             dotColorArrays[i][ k*3 + 1 ] = tmpColor.g;
             dotColorArrays[i][ k*3 + 2 ] = tmpColor.b;
 
-            let newPos = sampleUniformSphere();
+            const newPos = sampleUniformSphere();
 
             dotPositionArrays[i][ k*3 + 0 ] = newPos[0];
             dotPositionArrays[i][ k*3 + 1 ] = newPos[1];
@@ -120,18 +204,36 @@ function dotGroupRandomize() {
 
     }
 
-};
+}
 
 function loadSavedVariables()
 {
     const lastMazeCompletionDate = Number(storageGetItem('lastMazeCompletionDate', '0'));
     // show tutorial if more than 30 days have passed since the last maze completion
     showTutorial = (Date.now() - lastMazeCompletionDate) > (1000 * 60 * 60 * 24 * 30);
+
+    // Restore settings
+    currentTheme = storageGetItem('theme', 'default');
+    mazeSize = parseInt(storageGetItem('lastMazeSize', '3'));
+}
+
+function showLoadingScreen() {
+    const el = document.getElementById('loading-screen');
+    if (el) el.classList.remove('hide');
+}
+
+function hideLoadingScreen() {
+    const el = document.getElementById('loading-screen');
+    if (el) {
+        el.style.opacity = '0';
+        setTimeout(() => el.classList.add('hide'), 500);
+    }
 }
 
 function init() {
 
     loadSavedVariables();
+    showLoadingScreen();
 
     renderer = new THREE.WebGLRenderer( { antialias: true, powerPreference: "high-performance" } );
     renderer.setPixelRatio( Math.min(window.devicePixelRatio, 2) );
@@ -139,9 +241,14 @@ function init() {
     renderer.domElement.id = "mainCanvas";
     document.body.appendChild( renderer.domElement );
 
+    // Audio
+    audioManager = new AudioManager();
+
+    // Minimap
+    minimap = new Minimap('minimap-canvas');
+
     // add 3d compass
     compassManager = new CompassManager();
-
     compassManager.renderer.setPixelRatio( renderer.getPixelRatio() );
 
     // setup basic objects
@@ -158,22 +265,19 @@ function init() {
     // load models
     blockGeometry = new THREE.InstancedBufferGeometry();
     THREE.BufferGeometry.prototype.copy.call( blockGeometry, new THREE.BoxGeometry() );
-    let loader = new GLTFLoader();
+    const loader = new GLTFLoader();
     wallGeometry = new THREE.InstancedBufferGeometry();
-    let arrowGeometry = new THREE.BufferGeometry();
 
-    loader.load( 'models/wall.glb', function ( gltf ) {
-        let modelWall = gltf.scene.getObjectByName('wall');
-        THREE.BufferGeometry.prototype.copy.call(wallGeometry, modelWall.geometry);
-
-        // build maze for first time
-        // (must wait for this model to load or the colors don't work)
-        buildMaze();
-    }, undefined, function ( error ) {
-
-        console.error( error );
-
-    } );
+    const wallLoadPromise = new Promise((resolve, reject) => {
+        loader.load( 'models/wall.glb', function ( gltf ) {
+            const modelWall = gltf.scene.getObjectByName('wall');
+            THREE.BufferGeometry.prototype.copy.call(wallGeometry, modelWall.geometry);
+            resolve();
+        }, undefined, function ( error ) {
+            console.error( error );
+            reject(error);
+        } );
+    });
 
     // load texture
     dotSprite = new THREE.TextureLoader().load( 'textures/dot.png' );
@@ -183,10 +287,10 @@ function init() {
     darkMaterial = new THREE.MeshPhongMaterial( {color: 'hsl(0, 0%, 10%)'} );
 
     // set up lights
-    let localLight = new THREE.PointLight( 0xffffff, 5, 0, 0.2 );
+    localLight = new THREE.PointLight( 0xffffff, 5, 0, 0.2 );
     camera.add( localLight );
     scene.add( camera );
-    let ambLight = new THREE.AmbientLight( 0x808080 );
+    ambLight = new THREE.AmbientLight( 0x808080 );
     scene.add( ambLight );
 
     // init controls
@@ -208,6 +312,11 @@ function init() {
             timerRunning = true;
             timerStartMillis = Date.now();
         }
+
+        // Init audio on first user interaction
+        audioManager.init();
+        audioManager.resume();
+        audioManager.startAmbient();
     } );
     controls.addEventListener( 'unlock', function() {
         document.querySelector('#blocker').classList.remove('hide');
@@ -225,6 +334,11 @@ function init() {
         if (event.code == 'KeyP' && controls.isLocked)
         {
             controls.disableLock(new Event(''));
+        }
+        // M key toggles minimap
+        if (event.code == 'KeyM' && controls.isLocked)
+        {
+            minimap.toggle();
         }
     });
     // change end text for Mac
@@ -262,11 +376,11 @@ function init() {
         dotGeometries[i].setAttribute( 'color', new THREE.BufferAttribute( dotColorArrays[i], 3 ) );
     }
 
-    let dotMaterials = [
+    const dotMaterials = [
         new THREE.PointsMaterial( { size: maze.minorWidth * 5, map: dotSprite, transparent: true, alphaTest: 0.8, vertexColors: true } ),
         new THREE.PointsMaterial( { size: maze.minorWidth * 2, map: dotSprite, transparent: true, alphaTest: 0.8, vertexColors: true } )
     ];
-    let dots = [
+    const dots = [
         new THREE.Points( dotGeometries[0], dotMaterials[0] ),
         new THREE.Points( dotGeometries[1], dotMaterials[1] )
     ];
@@ -301,7 +415,6 @@ function init() {
     compassManager.followObject(camera);
 
     // maze variables
-    mazeSize = 3;
     mazeData = null;
     mazeGroup = new THREE.Group();
     scene.add( mazeGroup );
@@ -340,10 +453,157 @@ function init() {
     updateUIDeviceRotation();
 
     updateMenuCentering();
+
+    // Apply saved theme
+    applyTheme(currentTheme);
+
+    // Restore saved settings
+    const savedFixedCamera = storageGetItem('fixedCamera', 'true');
+    const fixedCameraCheckbox = document.getElementById('setting-fixed-camera');
+    if (fixedCameraCheckbox) {
+        fixedCameraCheckbox.checked = savedFixedCamera === 'true';
+    }
+
+    // Set saved maze size on sliders
+    const savedSize = parseInt(storageGetItem('lastMazeSize', '3'));
+    document.getElementById('newMazeSizeSlider').value = savedSize;
+    document.getElementById('newMazeSizeSpan').innerHTML = savedSize;
+    document.getElementById('menu-new-maze-size-slider').value = savedSize;
+    document.getElementById('menu-new-maze-size-span').innerHTML = savedSize;
+
+    // Set saved volume
+    const savedVolume = parseFloat(storageGetItem('audioVolume', '0.5'));
+    const savedMuted = storageGetItem('audioMuted', 'false') === 'true';
+    audioManager._volume = savedVolume;
+    audioManager._muted = savedMuted;
+    const volumeSlider = document.getElementById('volume-slider');
+    if (volumeSlider) volumeSlider.value = Math.round(savedVolume * 100);
+    const muteBtn = document.getElementById('mute-btn');
+    if (muteBtn) muteBtn.textContent = savedMuted ? '🔇 Unmute' : '🔊 Mute';
+
+    // Set saved theme dropdown
+    const themeSelect = document.getElementById('theme-select');
+    if (themeSelect) themeSelect.value = currentTheme;
+
+    // Wait for models to load, then build maze and hide loading screen
+    Promise.all([wallLoadPromise, compassManager.loadPromise]).then(() => {
+        buildMaze();
+        hideLoadingScreen();
+    }).catch((err) => {
+        console.error('Failed to load models:', err);
+        hideLoadingScreen();
+    });
+
+    // ── Wire up event handlers (moved from inline HTML) ────────
+
+    // Options panel toggle
+    document.getElementById('options-toggle-btn').addEventListener('click', () => {
+        document.getElementById('options-body').classList.toggle('hide');
+    });
+
+    // Size sliders
+    document.getElementById('newMazeSizeSlider').addEventListener('input', function() {
+        document.getElementById('newMazeSizeSpan').innerHTML = this.value;
+    });
+    document.getElementById('menu-new-maze-size-slider').addEventListener('input', function() {
+        document.getElementById('menu-new-maze-size-span').innerHTML = this.value;
+    });
+
+    // Build maze button (options panel)
+    document.getElementById('mazeBuildButton').addEventListener('click', () => {
+        buildMazeAndUpdateUI( document.getElementById('newMazeSizeSlider').value );
+    });
+
+    // New maze button (completion screen)
+    document.getElementById('menu-new-maze-button').addEventListener('click', () => {
+        buildMazeAndUpdateUI( document.getElementById('menu-new-maze-size-slider').value );
+        menuLockControls();
+    });
+
+    // Fixed camera toggle
+    document.getElementById('setting-fixed-camera').addEventListener('change', (event) => {
+        controls.setGimbalLocked( event.target.checked );
+        storageSetItem('fixedCamera', event.target.checked);
+    });
+
+    // Theme selector
+    document.getElementById('theme-select').addEventListener('change', (event) => {
+        applyTheme(event.target.value);
+    });
+
+    // Difficulty preset buttons
+    document.getElementById('diff-easy').addEventListener('click', () => setDifficulty(3));
+    document.getElementById('diff-medium').addEventListener('click', () => setDifficulty(6));
+    document.getElementById('diff-hard').addEventListener('click', () => setDifficulty(10));
+
+    // Volume slider
+    document.getElementById('volume-slider').addEventListener('input', function() {
+        audioManager.volume = this.value / 100;
+        storageSetItem('audioVolume', audioManager.volume);
+    });
+
+    // Mute button
+    document.getElementById('mute-btn').addEventListener('click', () => {
+        const isMuted = audioManager.toggleMute();
+        document.getElementById('mute-btn').textContent = isMuted ? '🔇 Unmute' : '🔊 Mute';
+        storageSetItem('audioMuted', isMuted);
+    });
+
+    // Completion message tap (mobile) — moved from inline
+    document.getElementById('completionMessage').addEventListener('click', () => {
+        if (finishedMaze) {
+            controls.disableLock(new Event(''));
+        }
+    });
+
+    window.addEventListener('beforeunload', () => {});
+}
+
+// ── Theme Application ──────────────────────────────────────────────
+
+function applyTheme(themeId) {
+    const theme = THEMES[themeId];
+    if (!theme) return;
+
+    currentTheme = themeId;
+    storageSetItem('theme', themeId);
+
+    // Background
+    renderer.setClearColor(theme.background, 1);
+
+    // Lights
+    if (localLight) localLight.color.setHex(theme.pointLightColor);
+    if (ambLight) ambLight.color.setHex(theme.ambientColor);
+
+    // Fog
+    if (theme.fogColor !== null) {
+        scene.fog = new THREE.FogExp2(theme.fogColor, 0.04);
+    } else {
+        scene.fog = null;
+    }
+
+    // Dark material
+    if (darkMaterial) {
+        darkMaterial.color.setStyle(theme.darkMaterial.color);
+    }
+}
+
+// ── Difficulty Presets ──────────────────────────────────────────────
+
+function setDifficulty(size) {
+    // Update both sliders
+    document.getElementById('menu-new-maze-size-slider').value = size;
+    document.getElementById('menu-new-maze-size-span').innerHTML = size;
+    document.getElementById('newMazeSizeSlider').value = size;
+    document.getElementById('newMazeSizeSpan').innerHTML = size;
+
+    buildMazeAndUpdateUI(size);
+    menuLockControls();
 }
 
 function buildMaze(size=mazeSize) {
     mazeSize = size;
+    storageSetItem('lastMazeSize', mazeSize);
 
     startedMaze = false;
     finishedMaze = false;
@@ -370,12 +630,18 @@ function buildMaze(size=mazeSize) {
 
     mazeGroup.remove(...mazeGroup.children);
 
-    let dummyWall = new THREE.Object3D;
-    let wallMatrices = [];
-    let wallColors = [];
-    let blockMatrices = [];
+    const dummyWall = new THREE.Object3D;
+    const wallMatrices = [];
+    const wallColors = [];
+    const blockMatrices = [];
 
     mazeData = maze.generateMaze(mazeSize);
+
+    // Initialize minimap
+    if (minimap) {
+        minimap.setMaze(mazeData);
+    }
+
     for (let i = 0; i < mazeData.collision_map.length; i++) {
         for (let j = 0; j < mazeData.collision_map[i].length; j++) {
             for (let k = 0; k < mazeData.collision_map[i][j].length; k++) {
@@ -384,9 +650,9 @@ function buildMaze(size=mazeSize) {
                             i%2==0 && j%2==0 && k%2==0)) // don't create unseen blocks
                     continue;
 
-                let iWidth = maze.getWidth(i);
-                let jWidth = maze.getWidth(j);
-                let kWidth = maze.getWidth(k);
+                const iWidth = maze.getWidth(i);
+                const jWidth = maze.getWidth(j);
+                const kWidth = maze.getWidth(k);
 
                 // only large walls get color
                 let colorful = false;
@@ -429,46 +695,46 @@ function buildMaze(size=mazeSize) {
     }
 
     wallGeometry.setAttribute( 'color', new THREE.InstancedBufferAttribute( new Float32Array( wallColors ), 3 ) );
-    let wallInstancedMesh = new THREE.InstancedMesh( wallGeometry, wallMaterial, wallMatrices.length );
-    let i = 0;
-    wallMatrices.forEach((mat) => wallInstancedMesh.setMatrixAt( i++, mat ) );
+    const wallInstancedMesh = new THREE.InstancedMesh( wallGeometry, wallMaterial, wallMatrices.length );
+    let idx = 0;
+    wallMatrices.forEach((mat) => wallInstancedMesh.setMatrixAt( idx++, mat ) );
     wallInstancedMesh.needsUpdate = true;
 
     mazeGroup.add( wallInstancedMesh );
 
-    let blockInstanceMesh = new THREE.InstancedMesh( blockGeometry, darkMaterial, blockMatrices.length );
-    i = 0;
-    blockMatrices.forEach((mat) => blockInstanceMesh.setMatrixAt( i++, mat ) );
+    const blockInstanceMesh = new THREE.InstancedMesh( blockGeometry, darkMaterial, blockMatrices.length );
+    idx = 0;
+    blockMatrices.forEach((mat) => blockInstanceMesh.setMatrixAt( idx++, mat ) );
     blockInstanceMesh.needsUpdate = true;
 
     mazeGroup.add( blockInstanceMesh );
 
     timerRunning = false;
 
-};
+}
 
 const collisionDistance = 0.25;
-var axes = {x: 0, y: 1, z: 2};
+const axesMap = {x: 0, y: 1, z: 2};
 function checkCollisionOnAxis(majorAxis, othA0, othA1, mazePosRelevant, newMazePosRelevant, mazePosOther, sign) {
-    let min0 = Math.min(mazePosRelevant[othA0], mazePosOther[othA0]);
-    let max0 = Math.max(mazePosRelevant[othA0], mazePosOther[othA0]);
-    let min1 = Math.min(mazePosRelevant[othA1], mazePosOther[othA1]);
-    let max1 = Math.max(mazePosRelevant[othA1], mazePosOther[othA1]);
+    const min0 = Math.min(mazePosRelevant[othA0], mazePosOther[othA0]);
+    const max0 = Math.max(mazePosRelevant[othA0], mazePosOther[othA0]);
+    const min1 = Math.min(mazePosRelevant[othA1], mazePosOther[othA1]);
+    const max1 = Math.max(mazePosRelevant[othA1], mazePosOther[othA1]);
 
     let collided = false;
-    let colAx = mazePosRelevant[majorAxis] + sign;
+    const colAx = mazePosRelevant[majorAxis] + sign;
     // solution for reading into maze xyz in correct order
-    let indices = Array(3);
-    indices[axes[majorAxis]] = colAx;
+    const indices = Array(3);
+    indices[axesMap[majorAxis]] = colAx;
     function getMazeData(idx0, idx1) {
-        indices[axes[othA0]] = idx0;
-        indices[axes[othA1]] = idx1;
+        indices[axesMap[othA0]] = idx0;
+        indices[axesMap[othA1]] = idx1;
         return mazeData.collision_map[indices[0]][indices[1]][indices[2]];
     }
-    // check for collisions on orthogonal axese
-    for (let i = Math.max(min0, 0); i <= Math.min(mazeData.bounds[axes[othA0]]*2, max0); i++) {
-        for (let j = Math.max(min1, 0); j <= Math.min(mazeData.bounds[axes[othA1]]*2, max1); j++) {
-            if (colAx >= 0 && colAx <= mazeData.bounds[axes[majorAxis]]*2 && getMazeData(i, j)) {
+    // check for collisions on orthogonal axes
+    for (let i = Math.max(min0, 0); i <= Math.min(mazeData.bounds[axesMap[othA0]]*2, max0); i++) {
+        for (let j = Math.max(min1, 0); j <= Math.min(mazeData.bounds[axesMap[othA1]]*2, max1); j++) {
+            if (colAx >= 0 && colAx <= mazeData.bounds[axesMap[majorAxis]]*2 && getMazeData(i, j)) {
                 collided = true;
                 break;
             }
@@ -482,16 +748,16 @@ function checkCollisionOnAxis(majorAxis, othA0, othA1, mazePosRelevant, newMazeP
     } else {
         mazePosRelevant[majorAxis] += sign;
     }
-};
+}
 function collisionUpdate() {
-    let nearPos = new THREE.Vector3();
+    const nearPos = new THREE.Vector3();
     nearPos.copy(camera.position);
     nearPos.addScalar(-collisionDistance);
-    let farPos = new THREE.Vector3();
+    const farPos = new THREE.Vector3();
     farPos.copy(camera.position);
     farPos.addScalar(collisionDistance);
-    let newMazePosNear = maze.getMazePos(nearPos);
-    let newMazePosFar = maze.getMazePos(farPos);
+    const newMazePosNear = maze.getMazePos(nearPos);
+    const newMazePosFar = maze.getMazePos(farPos);
 
     // initialize (only happens at start)
     if (mazePosNear == null && mazePosFar == null) {
@@ -534,7 +800,7 @@ function collisionUpdate() {
     } else if (!finishedMaze && startedMaze && mazePosFar.z == mazeData.bounds[2] * 2 + 1) {
         onMazeCompletion();
     }
-};
+}
 
 function updateFocusedMenu(newFocusedMenuSelector = null)
 {
@@ -560,26 +826,22 @@ function onMazeCompletion()
     updateFocusedMenu('#menu-new-maze');
     document.querySelector('#options-body').classList.add('hide');
 
-    let seconds = ( (Date.now() - timerStartMillis) / 1000).toFixed(2);
-    let timeString = seconds;
-    if (seconds >= 60) {
-        let minutes = Math.floor(seconds / 60);
-        let secondString = "" + seconds % 60;
-        if (secondString < 10) {
-            secondString = `0${secondString}`;
-        }
-        // toFixed can't be trusted
-        secondString = secondString.substring(0, 5);
-        timeString = `${minutes}:${secondString}`;
-    } else {
-        timeString = seconds.substring(0, seconds >= 10 ? 5 : 4);
-    }
+    const seconds = ( (Date.now() - timerStartMillis) / 1000);
+    const timeString = formatTime(seconds);
+
     document.querySelector('#mazeTimeSpan').textContent = timeString;
     document.querySelector('#mazeCompSizeSpan').textContent = mazeData.size_string;
 
+    // Play completion sound
+    audioManager.playCompletionFanfare();
+
+    // Save to leaderboard
+    const top3 = saveToLeaderboard(mazeData.size_string, parseFloat(seconds.toFixed(2)));
+    updateLeaderboardUI(top3);
+
     // build history
-    let historyVerts = new Float32Array( 3 * historyPositions.length );
-    let historyCols  = new Float32Array( 6 * historyPositions.length );
+    const historyVerts = new Float32Array( 3 * historyPositions.length );
+    const historyCols  = new Float32Array( 6 * historyPositions.length );
 
     for (let i = 0; i < historyPositions.length; i++)
     {
@@ -605,14 +867,22 @@ function onMazeCompletion()
     // complete tutorial
     resetTutorial(true);
     storageSetItem('lastMazeCompletionDate', Date.now());
+}
 
-    gtag('event', 'maze_completed', {
-            'event_category': '3d-maze',
-            'value': mazeData.size_string,
-            'solution_length': mazeData.analytics.distance_to_end,
-            'branches_on_solution': mazeData.analytics.branches_on_solution,
-            'branches_total': mazeData.analytics.branches_on_solution,
-            'time_since_start': Date.now() - timerStartMillis
+function updateLeaderboardUI(top3) {
+    const container = document.getElementById('leaderboard-list');
+    if (!container) return;
+
+    container.innerHTML = '';
+    if (top3.length === 0) {
+        container.innerHTML = '<span style="opacity:0.5">No times yet</span>';
+        return;
+    }
+    top3.forEach((time, i) => {
+        const medal = ['🥇', '🥈', '🥉'][i] || '';
+        const div = document.createElement('div');
+        div.textContent = `${medal} ${formatTime(time)}`;
+        container.appendChild(div);
     });
 }
 
@@ -655,8 +925,19 @@ function updateUIDeviceRotation()
     }
 }
 
-var animate = function () {
-    let delta = Math.min(fpsClock.getDelta(), 0.1);
+// Live timer update
+function updateLiveTimer() {
+    if (!timerRunning || finishedMaze) return;
+    const elapsed = (Date.now() - timerStartMillis) / 1000;
+    const timerEl = document.getElementById('live-timer');
+    if (timerEl) {
+        timerEl.textContent = formatTime(elapsed);
+        timerEl.classList.remove('hide');
+    }
+}
+
+const animate = function () {
+    const delta = Math.min(fpsClock.getDelta(), 0.1);
 
     requestAnimationFrame( animate );
 
@@ -667,10 +948,25 @@ var animate = function () {
 
     collisionUpdate();
 
+    // Update minimap
+    if (minimap && minimap.visible && mazeData) {
+        const dir = new THREE.Vector3();
+        camera.getWorldDirection(dir);
+        minimap.update(camera.position, dir);
+    }
+
+    // Audio footsteps
+    if (controls.isLocked) {
+        audioManager.playFootstep(controls.isMoving());
+    }
+
+    // Live timer
+    updateLiveTimer();
+
     if ( historyPositions.length == 0 || historyPositions[historyPositions.length - 1].distanceToSquared( camera.position ) > (0.1 * collisionDistance)**2 )
     {
         // add to history
-        let newHistoryPosition = new THREE.Vector3();
+        const newHistoryPosition = new THREE.Vector3();
         newHistoryPosition.copy(camera.position);
         historyPositions.push( newHistoryPosition );
     }
@@ -681,7 +977,7 @@ var animate = function () {
         dotRotationAnim = Math.min(dotRotationAnim + delta*2, 1);
     }
     for (let i = 0; i < dotGroup.children.length; i++) {
-        let mesh = dotGroup.children[i];
+        const mesh = dotGroup.children[i];
         dotTmpQuaternion.setFromAxisAngle( dotRotationAxes[i], (2.2 + i*0.4) * delta * (0.1 + dotRotationAnim * 0.9) );
         mesh.applyQuaternion( dotTmpQuaternion );
     }
@@ -702,12 +998,16 @@ animate();
 
 function buildMazeAndUpdateUI(size)
 {
-    verifyAndReportAbandonedMaze();
-
     buildMaze(size);
+
+    audioManager.playNewMazeSound();
 
     document.querySelector('#completionMessage').classList.add('hide');
     document.querySelector('#menu-new-maze').classList.add('hide');
+    // hide live timer
+    const timerEl = document.getElementById('live-timer');
+    if (timerEl) timerEl.classList.add('hide');
+
     // show the pause text if the intro has been cleared
     if (!showTutorial)
         updateFocusedMenu('#menu-intro');
@@ -717,25 +1017,6 @@ function buildMazeAndUpdateUI(size)
     updateMenuCentering();
 
     resetTutorial();
-
-    gtag('event', 'maze_built', {'event_category': '3d-maze', 'value': mazeSize});
-}
-
-function verifyAndReportAbandonedMaze()
-{
-    // check if maze was started and if time has passed
-    const elapsed_time = Date.now() - timerStartMillis;
-    if (startedMaze && !finishedMaze && elapsed_time > 7000)
-    {
-        gtag('event', 'maze_abandoned', {
-                'event_category': '3d-maze',
-                'value': mazeData.size_string,
-                'solution_length': mazeData.analytics.distance_to_end,
-                'branches_on_solution': mazeData.analytics.branches_on_solution,
-                'branches_total': mazeData.analytics.branches_on_solution,
-                'time_since_start': elapsed_time
-        });
-    }
 }
 
 function updateMenuCentering()
@@ -743,7 +1024,7 @@ function updateMenuCentering()
     const menu_title = document.querySelector('#menu-title');
     menu_title.classList.remove('hide');
 
-    let menu_height = document.querySelector('#menu-body').offsetHeight;
+    const menu_height = document.querySelector('#menu-body').offsetHeight;
     const menu_space_to_fit = document.querySelector('#blocker').offsetHeight;
 
     // if there is not enough room, hide the title
@@ -787,7 +1068,7 @@ function initTutorial()
     tutorialData.state = 'look';
 }
 
-var tutorialData =
+const tutorialData =
 {
     state: 'look', // look, move, finalFadeout
     cameraPos: new THREE.Vector3(),
@@ -880,20 +1161,3 @@ function resetTutorial(complete = false)
     });
     document.querySelector('#compass-container').style.animationName = '';
 }
-
-document.querySelector('#mazeBuildButton').addEventListener('click', (event) => {
-    buildMazeAndUpdateUI( document.querySelector('#newMazeSizeSlider').value );
-});
-
-document.querySelector('#menu-new-maze-button').addEventListener('click', (event) =>
-{
-    buildMazeAndUpdateUI( document.querySelector('#menu-new-maze-size-slider').value );
-
-    menuLockControls();
-});
-
-document.querySelector('#setting-fixed-camera').addEventListener('change', (event) => {
-    controls.setGimbalLocked( event.target.checked );
-});
-
-window.addEventListener('beforeunload', verifyAndReportAbandonedMaze);

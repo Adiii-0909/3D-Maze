@@ -3,21 +3,7 @@ import * as maze from './maze.js';
 import sampleUniformSphere from './sampleUniformSphere.js';
 
 /**
- * TrailEffect
- * @author Chris Raff / http://www.ChrisRaff.com/
- * Drop-in Three.js Trail Effect
- *
- * Usage (ESM):
- * import TrailEffect from './trail.js';
- * const trail = new TrailEffect({
- *   count: 800,                // number of particles
- *   map: particleTexture,      // optional sprite texture
- *   size: 0.1,                 // base point size
- *   collisionDistance: 0.5     // spawn distance threshold
- * });
- * trail.addTo(scene);
- * trail.followObject(camera); // make trail spawn from camera or any Object3D
- * In your render loop: trail.update(deltaSeconds);
+ * TrailEffect — Drop-in Three.js Trail Effect
  */
 
 export default class TrailEffect {
@@ -33,6 +19,10 @@ export default class TrailEffect {
         this.collisionDistance = o.collisionDistance;
 
         this.lastTrailCameraPosition = new THREE.Vector3();
+
+        // Reusable objects to avoid per-frame allocations (PERF FIX)
+        this._tmpVector = new THREE.Vector3();
+        this._tmpColor = new THREE.Color();
 
         this._nextSpawnIndex = 0;
 
@@ -133,12 +123,17 @@ export default class TrailEffect {
         if ( this.lastTrailCameraPosition.distanceToSquared( this.followed.position ) > this.collisionDistance**2 ) {
             this.lastTrailCameraPosition.copy( this.followed.position );
 
-            const tmpVector = new THREE.Vector3( Math.random() * this.collisionDistance * 2 - this.collisionDistance, Math.random() * this.collisionDistance * 2 - this.collisionDistance, -maze.minorWidth );
-            tmpVector.applyMatrix4( this.followed.matrix );
+            // Reuse pre-allocated vector instead of creating new one each frame
+            this._tmpVector.set(
+                Math.random() * this.collisionDistance * 2 - this.collisionDistance,
+                Math.random() * this.collisionDistance * 2 - this.collisionDistance,
+                -maze.minorWidth
+            );
+            this._tmpVector.applyMatrix4( this.followed.matrix );
 
-            this._positions[this._nextSpawnIndex*3+0] = tmpVector.x;
-            this._positions[this._nextSpawnIndex*3+1] = tmpVector.y;
-            this._positions[this._nextSpawnIndex*3+2] = tmpVector.z;
+            this._positions[this._nextSpawnIndex*3+0] = this._tmpVector.x;
+            this._positions[this._nextSpawnIndex*3+1] = this._tmpVector.y;
+            this._positions[this._nextSpawnIndex*3+2] = this._tmpVector.z;
 
             this._spawnTime[this._nextSpawnIndex] = this._shader.uniforms.u_time.value;
     
@@ -147,10 +142,11 @@ export default class TrailEffect {
             this._direction[this._nextSpawnIndex*3+1] = motion[1] * 0.02;
             this._direction[this._nextSpawnIndex*3+2] = motion[2] * 0.02;
 
-            const tmpColor = new THREE.Color( `hsl(${Math.random() * 360}, 100%, 50%)` );
-            this._colors[this._nextSpawnIndex*3+0] = tmpColor.r;
-            this._colors[this._nextSpawnIndex*3+1] = tmpColor.g;
-            this._colors[this._nextSpawnIndex*3+2] = tmpColor.b;
+            // Reuse pre-allocated color instead of creating new one each frame
+            this._tmpColor.setHSL(Math.random(), 1.0, 0.5);
+            this._colors[this._nextSpawnIndex*3+0] = this._tmpColor.r;
+            this._colors[this._nextSpawnIndex*3+1] = this._tmpColor.g;
+            this._colors[this._nextSpawnIndex*3+2] = this._tmpColor.b;
     
             this._nextSpawnIndex = ( this._nextSpawnIndex + 1 ) % this.count;
             this._geometry.attributes.position.needsUpdate = true;

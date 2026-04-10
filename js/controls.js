@@ -1,7 +1,5 @@
 /**
- * @author Chris Raff / https://www.ChrisRaff.com/
- * pointerlock controls:    https://github.com/mrdoob/three.js/blob/master/examples/jsm/controls/PointerLockControls.js
- * fly controls:            https://github.com/mrdoob/three.js/blob/master/examples/jsm/controls/FlyControls.js
+ * FlyPointerLockControls — Combined pointer-lock + fly controls with touch support
  */
 
 import {
@@ -15,7 +13,7 @@ function clamp(val, min, max) {
     return Math.min( Math.max( val, min ), max );
 }
 
-var FlyPointerLockControls = function ( object, domElement ) {
+const FlyPointerLockControls = function ( object, domElement ) {
 
     if ( domElement === undefined ) {
 
@@ -56,11 +54,11 @@ var FlyPointerLockControls = function ( object, domElement ) {
     this.rotationVector = new Vector3( 0, 0, 0 );
     this.tmpVector = new Vector3( 0, 0, 0 );
 
-    var scope = this;
+    const scope = this;
 
-    var changeEvent = { type: 'change' };
-    var lockEvent = { type: 'lock' };
-    var unlockEvent = { type: 'unlock' };
+    const changeEvent = { type: 'change' };
+    const lockEvent = { type: 'lock' };
+    const unlockEvent = { type: 'unlock' };
 
     function is_touch_device() {
         try {
@@ -73,32 +71,32 @@ var FlyPointerLockControls = function ( object, domElement ) {
 
     this.touchable = is_touch_device();
 
-    var touchDOM = null;
+    let touchDOM = null;
 
-    var panTouchDragging = false;
-    var panLastTouchX = 0;
-    var panLastTouchY = 0;
-    var panTouchIdentifier = 0;
+    let panTouchDragging = false;
+    let panLastTouchX = 0;
+    let panLastTouchY = 0;
+    let panTouchIdentifier = 0;
 
-    var moveTouchDragging = false;
-    var moveStartX = 0;
-    var moveStartY = 0;
-    var moveLastX = 0;
-    var moveLastY = 0;
-    var moveTouchIdentifier = 0;
+    let moveTouchDragging = false;
+    let moveStartX = 0;
+    let moveStartY = 0;
+    let moveLastX = 0;
+    let moveLastY = 0;
+    let moveTouchIdentifier = 0;
 
     function onMouseMove( event ) {
         if ( scope.isLocked === false ) return;
 
-        let movementX = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
-        let movementY = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
+        const movementX = event.movementX || event.mozMovementX || event.webkitMovementX || 0;
+        const movementY = event.movementY || event.mozMovementY || event.webkitMovementY || 0;
 
         scope.tmpVector.set( - movementY, - movementX, 0 );
 
         scope.applyRotation( scope.tmpVector, 0.002 );
 
         scope.dispatchEvent( changeEvent );
-    };
+    }
 
     function onTouchStart( event ) {
         if ( scope.isLocked === false ) return;
@@ -106,7 +104,7 @@ var FlyPointerLockControls = function ( object, domElement ) {
         event.preventDefault();
 
         for (let i = 0; i < event.changedTouches.length; i++) {
-            let t = event.changedTouches[i];
+            const t = event.changedTouches[i];
             if (t.clientX >= touchDOM.clientWidth / 2 && !panTouchDragging && (!moveTouchDragging || moveTouchIdentifier != t.identifier)) {
                 panTouchDragging = true;
 
@@ -126,7 +124,7 @@ var FlyPointerLockControls = function ( object, domElement ) {
         event.preventDefault();
 
         for (let i = 0; i < event.changedTouches.length; i++) {
-            let t = event.changedTouches[i];
+            const t = event.changedTouches[i];
             if (t.identifier == panTouchIdentifier && panTouchDragging) {
                 panTouchDragging = false;
             } else if (t.identifier == moveTouchIdentifier && moveTouchDragging) {
@@ -141,10 +139,10 @@ var FlyPointerLockControls = function ( object, domElement ) {
         event.preventDefault();
 
         for (let i = 0; i < event.touches.length; i++) {
-            let t = event.touches[i];
+            const t = event.touches[i];
             if (t.identifier == panTouchIdentifier && panTouchDragging) {
-                let movementX = (t.clientX - panLastTouchX) || event.mozMovementX || event.webkitMovementX || 0;
-                let movementY = (t.clientY - panLastTouchY) || event.mozMovementY || event.webkitMovementY || 0;
+                const movementX = (t.clientX - panLastTouchX) || event.mozMovementX || event.webkitMovementX || 0;
+                const movementY = (t.clientY - panLastTouchY) || event.mozMovementY || event.webkitMovementY || 0;
 
                 panLastTouchX = t.clientX;
                 panLastTouchY = t.clientY;
@@ -185,7 +183,7 @@ var FlyPointerLockControls = function ( object, domElement ) {
             scope.updateRotationVector();
 
         }
-    };
+    }
 
     this.disableLock = function( event ) {
         try {
@@ -204,7 +202,7 @@ var FlyPointerLockControls = function ( object, domElement ) {
 
     function onPointerlockError() {
         console.error( 'FlyPointerlockControls: Unable to use Pointer Lock API' );
-    };
+    }
 
     this.connect = function() {
         scope.domElement.ownerDocument.addEventListener( 'mousemove', onMouseMove, false);
@@ -245,8 +243,8 @@ var FlyPointerLockControls = function ( object, domElement ) {
 
     this.update = function ( delta ) {
 
-        let moveMult = delta * this.movementSpeed;
-        let rotMult = delta * this.rollSpeed;
+        const moveMult = delta * this.movementSpeed;
+        const rotMult = delta * this.rollSpeed;
 
         this.tmpVector.copy(this.moveVector);
 
@@ -265,6 +263,11 @@ var FlyPointerLockControls = function ( object, domElement ) {
         this.object.translateZ( this.tmpVector.z * moveMult );
 
         this.applyRotation( this.rotationVector, rotMult );
+    };
+
+    /** Returns true if the player is currently moving */
+    this.isMoving = function() {
+        return this.moveVector.length() > 0 || moveTouchDragging;
     };
 
     this.applyRotation = function ( rotationVector_, scaleFactor = 1 ) {
@@ -311,13 +314,11 @@ var FlyPointerLockControls = function ( object, domElement ) {
 
     this.updateMovementVector = function () {
 
-        var forward = ( this.moveState.forward || ( this.autoForward && ! this.moveState.back ) ) ? 1 : 0;
+        const forward = ( this.moveState.forward || ( this.autoForward && ! this.moveState.back ) ) ? 1 : 0;
 
         this.moveVector.x = ( - this.moveState.left + this.moveState.right );
         this.moveVector.y = ( - this.moveState.down + this.moveState.up );
         this.moveVector.z = ( - forward + this.moveState.back );
-
-        //console.log( 'move:', [ this.moveVector.x, this.moveVector.y, this.moveVector.z ] );
 
     };
 
@@ -326,8 +327,6 @@ var FlyPointerLockControls = function ( object, domElement ) {
         this.rotationVector.x = ( - this.moveState.pitchDown + this.moveState.pitchUp );
         this.rotationVector.y = ( - this.moveState.yawRight + this.moveState.yawLeft );
         this.rotationVector.z = ( - this.moveState.rollRight + this.moveState.rollLeft );
-
-        //console.log( 'rotate:', [ this.rotationVector.x, this.rotationVector.y, this.rotationVector.z ] );
 
     };
 
@@ -371,7 +370,8 @@ var FlyPointerLockControls = function ( object, domElement ) {
     this.updateMovementVector();
     this.updateRotationVector();
 
-    var onKeyDown = function ( event ) {
+    // Use event.code instead of deprecated event.keyCode
+    const onKeyDown = function ( event ) {
 
         if ( !scope.isLocked ) {
             return;
@@ -383,29 +383,25 @@ var FlyPointerLockControls = function ( object, domElement ) {
 
         }
 
-        //event.preventDefault();
+        switch ( event.code ) {
 
-        switch ( event.keyCode ) {
+            case 'KeyW': scope.moveState.forward = 1; break;
+            case 'KeyS': scope.moveState.back = 1; break;
 
-            // case 16: /* shift */ scope.movementSpeedMultiplier = .1; break;
+            case 'KeyA': scope.moveState.left = 1; break;
+            case 'KeyD': scope.moveState.right = 1; break;
 
-            case 87: /*W*/ scope.moveState.forward = 1; break;
-            case 83: /*S*/ scope.moveState.back = 1; break;
+            case 'Space': scope.moveState.up = 1; break;
+            case 'ShiftLeft': case 'ShiftRight': scope.moveState.down = 1; break;
 
-            case 65: /*A*/ scope.moveState.left = 1; break;
-            case 68: /*D*/ scope.moveState.right = 1; break;
+            case 'ArrowUp': scope.moveState.pitchUp = 1; break;
+            case 'ArrowDown': scope.moveState.pitchDown = 1; break;
 
-            case 32: /* space */ scope.moveState.up = 1; break;
-            case 16: /* shift */ scope.moveState.down = 1; break;
+            case 'ArrowLeft': scope.moveState.yawLeft = 1; break;
+            case 'ArrowRight': scope.moveState.yawRight = 1; break;
 
-            case 38: /*up*/ scope.moveState.pitchUp = 1; break;
-            case 40: /*down*/ scope.moveState.pitchDown = 1; break;
-
-            case 37: /*left*/ scope.moveState.yawLeft = 1; break;
-            case 39: /*right*/ scope.moveState.yawRight = 1; break;
-
-            case 81: /*Q*/ scope.moveState.rollLeft = 1; break;
-            case 69: /*E*/ scope.moveState.rollRight = 1; break;
+            case 'KeyQ': scope.moveState.rollLeft = 1; break;
+            case 'KeyE': scope.moveState.rollRight = 1; break;
 
         }
 
@@ -420,29 +416,27 @@ var FlyPointerLockControls = function ( object, domElement ) {
 
     };
 
-    var onKeyUp = function ( event ) {
+    const onKeyUp = function ( event ) {
 
-        switch ( event.keyCode ) {
+        switch ( event.code ) {
 
-            // case 16: /* shift */ scope.movementSpeedMultiplier = 1; break;
+            case 'KeyW': scope.moveState.forward = 0; break;
+            case 'KeyS': scope.moveState.back = 0; break;
 
-            case 87: /*W*/ scope.moveState.forward = 0; break;
-            case 83: /*S*/ scope.moveState.back = 0; break;
+            case 'KeyA': scope.moveState.left = 0; break;
+            case 'KeyD': scope.moveState.right = 0; break;
 
-            case 65: /*A*/ scope.moveState.left = 0; break;
-            case 68: /*D*/ scope.moveState.right = 0; break;
+            case 'Space': scope.moveState.up = 0; break;
+            case 'ShiftLeft': case 'ShiftRight': scope.moveState.down = 0; break;
 
-            case 32: /* shift */ scope.moveState.up = 0; break;
-            case 16: /* space */ scope.moveState.down = 0; break;
+            case 'ArrowUp': scope.moveState.pitchUp = 0; break;
+            case 'ArrowDown': scope.moveState.pitchDown = 0; break;
 
-            case 38: /*up*/ scope.moveState.pitchUp = 0; break;
-            case 40: /*down*/ scope.moveState.pitchDown = 0; break;
+            case 'ArrowLeft': scope.moveState.yawLeft = 0; break;
+            case 'ArrowRight': scope.moveState.yawRight = 0; break;
 
-            case 37: /*left*/ scope.moveState.yawLeft = 0; break;
-            case 39: /*right*/ scope.moveState.yawRight = 0; break;
-
-            case 81: /*Q*/ scope.moveState.rollLeft = 0; break;
-            case 69: /*E*/ scope.moveState.rollRight = 0; break;
+            case 'KeyQ': scope.moveState.rollLeft = 0; break;
+            case 'KeyE': scope.moveState.rollRight = 0; break;
 
         }
 

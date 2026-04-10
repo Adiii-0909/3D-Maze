@@ -1,11 +1,11 @@
-const localStorage = window.localStorage;
+const storage = window.localStorage;
 
 function storageGetItem(key, defaultValue)
 {
-    if (localStorage == undefined)
+    if (storage == undefined)
         return defaultValue;
 
-    var result = localStorage.getItem(key);
+    const result = storage.getItem(key);
     if (result !== null)
     {
         return result;
@@ -15,10 +15,10 @@ function storageGetItem(key, defaultValue)
 
 function storageSetItem(key, value)
 {
-    if (localStorage == undefined)
+    if (storage == undefined)
         return;
 
-    return localStorage.setItem(key, value);
+    return storage.setItem(key, value);
 }
 
 export {storageGetItem, storageSetItem}

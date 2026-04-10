@@ -12,24 +12,142 @@
         <meta name="apple-mobile-web-app-title" content="3D Maze">
         <link rel="apple-touch-icon" href="icons/icon-152x152.png">
 
-        <meta name="theme-color" content="#dddddd">
+        <meta name="theme-color" content="#0a0a15">
 
-        <meta property="og:title" content="3D Maze | Chris Raff" />
+        <meta property="og:title" content="3D Maze" />
         <meta property="og:description" content="Fully three dimensional mazes, in first person" />
-        <meta property="og:url" content="https://www.chrisraff.com/3d-maze" />
-        <meta property="og:image" content="https://www.chrisraff.com/3d-maze/screenshot.png" />
-        <meta property="og:image:type" content="image/png" />
-        <meta property="og:image:width" content="1057" />
-        <meta property="og:image:height" content="835" />
 
         <link rel="manifest" href="manifest.json">
 
-        <title>3D Maze | Chris Raff</title>
+        <title>3D Maze</title>
 
         <style>
             body { margin: 0; }
             canvas { display: block; }
 
+            /* ── Loading Screen ──────────────────────────────── */
+            #loading-screen {
+                position: fixed;
+                top: 0; left: 0;
+                width: 100%; height: 100%;
+                background: #0a0a15;
+                display: flex;
+                flex-direction: column;
+                justify-content: center;
+                align-items: center;
+                z-index: 1000;
+                transition: opacity 0.5s ease;
+            }
+            #loading-screen .spinner {
+                width: 48px; height: 48px;
+                border: 4px solid rgba(100,200,255,0.2);
+                border-top-color: #64c8ff;
+                border-radius: 50%;
+                animation: spin 0.8s linear infinite;
+            }
+            #loading-screen .loading-text {
+                margin-top: 1em;
+                color: rgba(200,220,255,0.7);
+                font-family: Arial, sans-serif;
+                font-size: 14px;
+                letter-spacing: 0.1em;
+            }
+            @keyframes spin {
+                to { transform: rotate(360deg); }
+            }
+
+            /* ── Live Timer ──────────────────────────────────── */
+            #live-timer {
+                position: absolute;
+                top: env(safe-area-inset-top);
+                left: 50%;
+                transform: translateX(-50%);
+                padding: 6px 18px;
+                color: rgba(200,220,255,0.8);
+                font-family: 'Courier New', monospace;
+                font-size: 20px;
+                font-weight: bold;
+                background: rgba(0,0,0,0.3);
+                border-radius: 0 0 8px 8px;
+                backdrop-filter: blur(4px);
+                pointer-events: none;
+                z-index: 5;
+                letter-spacing: 0.05em;
+            }
+
+            /* ── Minimap ─────────────────────────────────────── */
+            #minimap-container {
+                position: absolute;
+                bottom: 60px;
+                right: 10px;
+                z-index: 5;
+                pointer-events: none;
+                border: 1px solid rgba(100,200,255,0.3);
+                border-radius: 4px;
+                background: rgba(10,10,21,0.7);
+                backdrop-filter: blur(4px);
+                padding: 4px;
+            }
+            #minimap-canvas {
+                display: block;
+                max-width: 160px;
+                max-height: 160px;
+            }
+
+            /* ── Leaderboard ─────────────────────────────────── */
+            #leaderboard {
+                margin-top: 8px;
+                font-size: 14px;
+                color: rgba(255,255,255,0.8);
+            }
+            #leaderboard-title {
+                font-size: 16px;
+                font-weight: bold;
+                color: #ffcc44;
+                margin-bottom: 4px;
+            }
+            #leaderboard-list div {
+                margin: 2px 0;
+            }
+
+            /* ── Difficulty Buttons ──────────────────────────── */
+            .difficulty-bar {
+                display: flex;
+                gap: 8px;
+                justify-content: center;
+                margin: 8px 0;
+            }
+            .difficulty-bar button {
+                padding: 6px 16px;
+                font-size: 14px;
+                border: 1px solid rgba(255,255,255,0.3);
+                background: rgba(255,255,255,0.08);
+                color: #fff;
+                border-radius: 4px;
+                cursor: pointer;
+                transition: background 0.2s, border-color 0.2s;
+            }
+            .difficulty-bar button:hover {
+                background: rgba(255,255,255,0.2);
+                border-color: rgba(255,255,255,0.6);
+            }
+
+            /* ── Options Styling ─────────────────────────────── */
+            #options-body label,
+            #options-body span {
+                color: rgba(255,255,255,0.9);
+            }
+            .option-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+                margin: 4px 0;
+            }
+            .option-row label {
+                white-space: nowrap;
+            }
+
+            /* ── Original Styles ─────────────────────────────── */
             #overlay {
                 position: absolute;
                 width: 100%;
@@ -336,18 +454,14 @@
             }
         </style>
 
-        <!-- Global site tag (gtag.js) - Google Analytics -->
-        <script async src="https://www.googletagmanager.com/gtag/js?id=UA-120805992-1"></script>
-        <script>
-        window.dataLayer = window.dataLayer || [];
-        function gtag(){dataLayer.push(arguments);}
-        gtag('js', new Date());
-
-        gtag('config', 'UA-120805992-1');
-        </script>
-
     </head>
     <body>
+        <!-- Loading Screen -->
+        <div id="loading-screen" role="status" aria-label="Loading game assets">
+            <div class="spinner"></div>
+            <div class="loading-text">Loading 3D Maze...</div>
+        </div>
+
         <script type="text/javascript" src="js/detectmobilebrowser.js"></script>
         <script type="text/javascript">
             if ('serviceWorker' in navigator) {
@@ -373,7 +487,15 @@
             }
         </script>
 
-        <div id="compass-container"></div>
+        <!-- Live Timer -->
+        <div id="live-timer" class="hide" aria-live="polite" aria-label="Elapsed time">0.00</div>
+
+        <!-- Minimap -->
+        <div id="minimap-container" aria-label="Minimap showing explored maze areas">
+            <canvas id="minimap-canvas"></canvas>
+        </div>
+
+        <div id="compass-container" aria-label="Compass pointing toward exit"></div>
 
         <div id="touch-tutorial-move" class="touch-tutorial tutorial-element hide formfactor-non-desktop">
         </div>
@@ -399,9 +521,13 @@
         </div>
 
         <div id="overlay">
-            <div id="completionMessage" class="frosted hide">
+            <div id="completionMessage" class="frosted hide" role="alert" aria-label="Maze completion results">
                 Maze Completed!<br/>
                 <span>Time: <span id="mazeTimeSpan"></span>, Size: <span id="mazeCompSizeSpan"></span></span><br/>
+                <div id="leaderboard">
+                    <div id="leaderboard-title">🏆 Best Times</div>
+                    <div id="leaderboard-list"></div>
+                </div>
                 <span style="font-size:14px" class="formfactor-desktop">Press <span class="os-not-mac">escape</span><span class="hide os-mac">the P key</span> to start a new maze</span>
                 <span style="font-size:14px;" class="formfactor-non-desktop">Tap here to start a new maze</span>
             </div>
@@ -410,11 +536,10 @@
                 <div id="menu-body" class="blocker-tab">
                     <br/>
                     <div id="menu-title">
-                        <span style="font-size:56px">3D Maze</span> <br/>
-                        <a href="https://www.chrisraff.com" class="transparent-text-50">ChrisRaff.com</a>
+                        <span style="font-size:56px">3D Maze</span>
                     </div>
 
-                    <div id="menu-intro" class="focusable-menu">
+                    <div id="menu-intro" class="focusable-menu" role="button" aria-label="Start game">
                         <br/><br /><br class="formfactor-desktop"/>
                         <span style="font-size:36px" class="formfactor-desktop">Click to play</span>
                         <span style="font-size:36px;" class="formfactor-non-desktop">Tap to play</span>
@@ -429,19 +554,27 @@
                         </span>
                     </div>
 
-                    <div id="menu-new-maze" class="focusable-menu hide" onclick="event.stopPropagation();">
+                    <div id="menu-new-maze" class="focusable-menu hide">
                         <br class="formfactor-desktop"/>
-                        <button id='menu-new-maze-button'>Start New Maze</button>
+
+                        <!-- Difficulty presets -->
+                        <div class="difficulty-bar">
+                            <button id="diff-easy" aria-label="Easy difficulty, size 3">Easy</button>
+                            <button id="diff-medium" aria-label="Medium difficulty, size 6">Medium</button>
+                            <button id="diff-hard" aria-label="Hard difficulty, size 10">Hard</button>
+                        </div>
+
+                        <button id='menu-new-maze-button' aria-label="Start a new maze with custom size">Start New Maze</button>
                         <br class="formfactor-desktop"/>
                         <br/>
-                        <input type="range" min="2" max="12" value="3" class="slider" id="menu-new-maze-size-slider" oninput="document.querySelector('#menu-new-maze-size-span').innerHTML = this.value">
+                        <input type="range" min="2" max="12" value="3" class="slider" id="menu-new-maze-size-slider" aria-label="Maze size slider">
                         <br class="formfactor-desktop"/>
                         <br/>
                         <span style="font-size: 150%">Size: <span id="menu-new-maze-size-span">3</span></span>
                         <br class="formfactor-non-desktop"/>
                     </div>
 
-                    <div id="menu-pause" class="focusable-menu hide">
+                    <div id="menu-pause" class="focusable-menu hide" role="dialog" aria-label="Game paused">
                         <br/>
                         <span class="formfactor-desktop">Click anywhere to continue</span>
                         <span class="formfactor-non-desktop">Tap anywhere to continue</span>
@@ -449,7 +582,7 @@
                         <span class="transparent-text-50" style="font-size: 75%;">Use "Options" to start a new maze</span>
                     </div>
 
-                    <div id="menu-rotate-phone" style="font-size: 30px; line-height: 34px;" class="hide">
+                    <div id="menu-rotate-phone" style="font-size: 30px; line-height: 34px;" class="hide" role="alert" aria-label="Rotate device to landscape">
                         <br/>
                         Rotate your device to play
                         <br/>
@@ -464,31 +597,51 @@
                     <br class="formfactor-non-desktop"/>
                 </div>
 
-                <div id="options-corner" onclick="event.stopPropagation();">
-                    <div >
-                        <button style="width: 100%" onclick="document.querySelector('#options-body').classList.toggle('hide')">Options</button>
+                <div id="options-corner">
+                    <div>
+                        <button id="options-toggle-btn" style="width: 100%" aria-label="Toggle options panel">Options</button>
                     </div>
 
-                    <div id="options-body" class="hide">
+                    <div id="options-body" class="hide" role="region" aria-label="Game options">
                         New Size: <span id="newMazeSizeSpan">3</span> <br/>
-                        <input type="range" min="2" max="12" value="3" class="slider" id="newMazeSizeSlider" oninput="document.querySelector('#newMazeSizeSpan').innerHTML = this.value">
+                        <input type="range" min="2" max="12" value="3" class="slider" id="newMazeSizeSlider" aria-label="New maze size slider">
                         <br/>
                         <span style="font-size: 150%">Size: <span id="mazeSizeSpan">3</span></span> <br/>
-                        <button id='mazeBuildButton'>Build New Maze</button>
+                        <button id='mazeBuildButton' aria-label="Build a new maze">Build New Maze</button>
 
                         <br/>
 
-                        <input type="checkbox" id="setting-fixed-camera" name="setting-fixed-camera" checked />
-                        <label for="setting-fixed-camera">Fixed Camera</label>
+                        <div class="option-row">
+                            <input type="checkbox" id="setting-fixed-camera" name="setting-fixed-camera" checked aria-label="Toggle fixed camera" />
+                            <label for="setting-fixed-camera">Fixed Camera</label>
+                        </div>
+
+                        <div class="option-row">
+                            <label for="theme-select">Theme:</label>
+                            <select id="theme-select" aria-label="Select visual theme">
+                                <option value="default">Default</option>
+                                <option value="neon">Neon</option>
+                                <option value="ocean">Ocean</option>
+                                <option value="sunset">Sunset</option>
+                                <option value="monochrome">Monochrome</option>
+                            </select>
+                        </div>
+
+                        <div class="option-row">
+                            <label for="volume-slider">Volume:</label>
+                            <input type="range" min="0" max="100" value="50" id="volume-slider" style="width: 80px;" aria-label="Volume control">
+                        </div>
+
+                        <div class="option-row">
+                            <button id="mute-btn" aria-label="Toggle mute">🔊 Mute</button>
+                        </div>
                     </div>
                 </div>
 
-                <div id="copyright">
-                    © Chris Raff 2020 - 2025
-                </div>
+
 
                 <div id="version">
-                    Version 0.0.14
+                    Version 0.1.0
                 </div>
             </div>
         </div>
